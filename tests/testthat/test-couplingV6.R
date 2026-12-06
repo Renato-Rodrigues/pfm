@@ -165,6 +165,24 @@ test_that("on the v8 anchor, the gap-first strength and the sequential window ac
   expect_true(all(m$phi.x[m$year >= 2045] == 1))
   expect_true(any(m$phi.y[m$year >= 2045] < 1))
   expect_true(all(w$floor$phi[w$floor$year >= 2045] == 1))
+  # what the step expects after the window (windowAfter): 0 is the full lift above, 1 the limit unchanged, 0.5 half of it,
+  # 1.5 tighter; before the window nothing changes
+  w0 <- pfmV6Shares(anc, scen, theta = 0.5, options = list(strength = "regional", windowEnd = 2045, windowAfter = 0))
+  expect_identical(w0$shares, w$shares)
+  w1 <- pfmV6Shares(anc, scen, theta = 0.5, options = list(strength = "regional", windowEnd = 2045, windowAfter = 1))
+  expect_equal(w1$shares$phi, reg$shares$phi[match(paste(w1$shares$sector, w1$shares$region, w1$shares$year),
+                                                    paste(reg$shares$sector, reg$shares$region, reg$shares$year))], tolerance = 1e-12)
+  wh <- pfmV6Shares(anc, scen, theta = 0.5, options = list(strength = "regional", windowEnd = 2045, windowAfter = 0.5))
+  wt <- pfmV6Shares(anc, scen, theta = 0.5, options = list(strength = "regional", windowEnd = 2045, windowAfter = 1.5))
+  mh <- merge(wh$shares, reg$shares, by = c("sector", "region", "year"))
+  mt <- merge(wt$shares, reg$shares, by = c("sector", "region", "year"))
+  expect_equal(mh$phi.x[mh$year < 2045], mh$phi.y[mh$year < 2045])
+  aft <- mh$year >= 2045
+  expect_equal(mh$phi.x[aft], pmin(pmax(1 - 0.5 * (1 - mh$phiRaw.y[aft]), 0), 1), tolerance = 1e-12)
+  expect_equal(mt$phi.x[mt$year >= 2045], pmin(pmax(1 - 1.5 * (1 - mt$phiRaw.y[mt$year >= 2045]), 0), 1), tolerance = 1e-12)
+  expect_true(all(mt$phi.x[mt$year >= 2045] <= mt$phi.y[mt$year >= 2045] + 1e-12))
+  expect_error(pfm:::.pfmV6Options(list(windowAfter = -1)), "windowAfter")
+  expect_identical(pfm:::.pfmV6OptionsFromYaml(list(phiWindowAfter = 0.5)), list(windowAfter = 0.5))
 })
 
 test_that("under the regional strength a region with a zero t0 gap keeps its t0 limit (no NaN share)", {

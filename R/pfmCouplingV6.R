@@ -39,6 +39,11 @@
 #'     whole horizon. Set by the sequential ("shrinking future") runs: each step caps the price only in its own window
 #'     and plans the rest of the future unconstrained, the past being fixed by REMIND (\code{cm_startyear},
 #'     \code{path_gdx_ref} = the previous step).}
+#'   \item{windowAfter}{what a step expects of the limit from \code{windowEnd} on, as a multiple \eqn{m} of the limit's
+#'     strength: \eqn{\varphi_{\text{after}} = \mathrm{clip}_{[0,1]}(1 - m\,(1 - \varphi_{\text{raw}}))}. \code{0}
+#'     (default) = the limit lifts fully (\eqn{\varphi = 1}, the behaviour before this option existed); \code{0.5} = it
+#'     halves (a partial lift); \code{1} = it lasts (the same as no window); \code{1.5} = it tightens by half. Only
+#'     read when \code{windowEnd} is finite. The NCC paper's review v01 M2 and v02 M7 (2026-12-06).}
 #'   \item{strengthGdx}{\code{""} (default): the strength \eqn{k(t)} is recomputed at every call from the run's own
 #'     current solution (the two-way coupling). A path to another run's \code{fulldata.gdx} (absolute, or relative to
 #'     the run folder): the strength is computed once from THAT pathway's energy system and held for the whole run - an
@@ -50,7 +55,7 @@
 #' @author Renato Rodrigues
 pfmV6CouplingDefaults <- function() {
   list(holdYear = 2100, hold = "logit", spread = "k", ordering = "model", orderingSeed = 1L,
-       kappa = 0, strength = "common", windowEnd = Inf, strengthGdx = "")
+       kappa = 0, strength = "common", windowEnd = Inf, windowAfter = 0, strengthGdx = "")
 }
 
 # The erosion rate: one number, or one per sector (named values, or "Bulk=0.011,Diffuse=0.046").
@@ -88,6 +93,10 @@ pfmV6CouplingDefaults <- function() {
   o$ordering <- match.arg(as.character(o$ordering), c("model", "uniform", "reversed", "permuted"))
   o$strength <- match.arg(as.character(o$strength), c("common", "regional", "gapfirst"))
   o$windowEnd <- suppressWarnings(as.numeric(o$windowEnd))
+  o$windowAfter <- suppressWarnings(as.numeric(o$windowAfter))
+  if (length(o$windowAfter) != 1 || !is.finite(o$windowAfter) || o$windowAfter < 0 || o$windowAfter > 5) {
+    stop("v6 coupling: windowAfter must be one number in [0, 5] (0 = the limit lifts fully after the window)", call. = FALSE)
+  }
   o$strengthGdx <- if (is.null(o$strengthGdx) || is.na(o$strengthGdx)) "" else as.character(o$strengthGdx)
   if (length(o$strengthGdx) != 1) stop("v6 coupling: strengthGdx must be one path, or empty", call. = FALSE)
   if (!is.finite(o$holdYear)) stop("v6 coupling: holdYear must be a year", call. = FALSE)
@@ -214,10 +223,17 @@ pfmV6Shares <- function(anchor, scenarioData, theta, options = pfmV6CouplingDefa
     sh$clipped <- sh$phiRaw < 0 | sh$phiRaw > 1
     sh <- sh[, c("sector", "region", "year", "u", "phiRaw", "phi", "clipped")]
   }
-  # The sequential runs' window: from windowEnd on the share no longer applies (the step plans that future unconstrained).
+  # The sequential runs' window: from windowEnd on the step expects the limit scaled by windowAfter (0: it lifts fully, the
+  # step plans that future unconstrained; 0.5: half the limit; 1.5: the limit tightened by half).
   if (is.finite(o$windowEnd)) {
     after <- sh$year >= o$windowEnd
-    sh$phiRaw[after] <- 1; sh$phi[after] <- 1; sh$clipped[after] <- FALSE
+    if (o$windowAfter == 0) {
+      sh$phiRaw[after] <- 1; sh$phi[after] <- 1; sh$clipped[after] <- FALSE
+    } else {
+      sh$phiRaw[after] <- 1 - o$windowAfter * (1 - sh$phiRaw[after])
+      sh$phi[after] <- pmin(pmax(sh$phiRaw[after], 0), 1)
+      sh$clipped[after] <- sh$phiRaw[after] < 0 | sh$phiRaw[after] > 1
+    }
   }
   sh <- sh[order(sh$sector, sh$region, sh$year), , drop = FALSE]
   rownames(sh) <- NULL

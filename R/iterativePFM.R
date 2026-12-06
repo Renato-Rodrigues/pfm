@@ -1315,7 +1315,7 @@ iterativePFM <- function(gdx = "fulldata.gdx",
 .pfmV6OptionsFromYaml <- function(x) {
   if (is.null(x)) return(NULL)
   map <- c(phiHoldYear = "holdYear", phiHold = "hold", phiSpread = "spread", phiOrdering = "ordering",
-           phiOrderingSeed = "orderingSeed", phiKappa = "kappa", phiStrength = "strength", phiWindowEnd = "windowEnd",
+           phiOrderingSeed = "orderingSeed", phiKappa = "kappa", phiStrength = "strength", phiWindowEnd = "windowEnd", phiWindowAfter = "windowAfter",
            phiStrengthGdx = "strengthGdx")
   hit <- intersect(names(map), names(x))
   if (!length(hit)) return(NULL)
